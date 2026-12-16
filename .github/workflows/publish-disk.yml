@@ -1,1 +1,167 @@
+name: Publish PULSAR 16 Disk
 
+on:
+  issues:
+    types: [opened, edited, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  publish-disk:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.title, '[Disk]') || contains(join(github.event.issue.labels.*.name, ','), 'disk-submission')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Pulsar16-Store
+        uses: actions/checkout@v4
+
+      - name: Parse & Publish Disk from Issue
+        id: publish-disk
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            if (!context.payload.issue) {
+              core.info('No issue payload (manual dispatch). Exiting.');
+              return;
+            }
+
+            const issue = context.payload.issue;
+            const body = issue.body || '';
+            let rawPayload = null;
+
+            // 1. Check for an uploaded .json / .pulsar.json attachment URL inside the issue body
+            const attachmentMatch = body.match(/https:\/\/github\.com\/user-attachments\/files\/[^\s)"'>]+/i);
+            if (attachmentMatch) {
+              try {
+                const res = await fetch(attachmentMatch[0]);
+                if (res.ok) {
+                  rawPayload = JSON.parse(await res.text());
+                }
+              } catch (err) {
+                core.warning('Failed to parse attached JSON URL: ' + err.message);
+              }
+            }
+
+            // 2. Fallback or override from ```json ... ``` fenced block
+            if (!rawPayload || !rawPayload.cartridgeSnapshot) {
+              const fenceMatch = body.match(/```json\s*([\s\S]*?)\s*```/i);
+              if (fenceMatch) {
+                try {
+                  const fenced = JSON.parse(fenceMatch[1]);
+                  if (fenced && (!rawPayload || fenced.cartridgeSnapshot)) {
+                    rawPayload = fenced;
+                  }
+                } catch (err) {
+                  core.setFailed('Invalid JSON in issue body: ' + err.message);
+                  return;
+                }
+              }
+            }
+
+            if (!rawPayload || typeof rawPayload !== 'object' || !rawPayload.title) {
+              core.info('No valid PULSAR 16 disk JSON found yet. Skipping auto-publish.');
+              return;
+            }
+
+            const safeId = String(rawPayload.id || rawPayload.title)
+              .toLowerCase()
+              .replace(/[^a-z0-9_-]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 48) || ('disk-' + issue.number);
+
+            const disksDir = path.join(process.cwd(), 'disks');
+            fs.mkdirSync(disksDir, { recursive: true });
+
+            const diskFilename = safeId + '.pulsar.json';
+            const diskFilePath = path.join(disksDir, diskFilename);
+            const updatedAt = new Date().toISOString().slice(0, 10);
+
+            const diskRecord = {
+              schema: 'pulsar16-store-disk-v1',
+              id: safeId,
+              title: String(rawPayload.title).slice(0, 64),
+              shortcutLabel: String(rawPayload.shortcutLabel || rawPayload.title).slice(0, 12),
+              authorName: String(rawPayload.authorName || issue.user?.login || 'PULSAR Creator').slice(0, 64),
+              description: String(rawPayload.description || 'PULSAR 16 Community Disk').slice(0, 280),
+              category: ['tool', 'game', 'shader', 'audio'].includes(rawPayload.category) ? rawPayload.category : 'game',
+              iconKey: String(rawPayload.iconKey || 'game').slice(0, 32),
+              tags: Array.isArray(rawPayload.tags) ? rawPayload.tags.slice(0, 8) : [],
+              version: String(rawPayload.version || '1.0').slice(0, 20),
+              updatedAt,
+              ...(rawPayload.cartridgeColor ? { cartridgeColor: rawPayload.cartridgeColor } : {}),
+              ...(rawPayload.cartridgeSnapshot ? { cartridgeSnapshot: rawPayload.cartridgeSnapshot } : {}),
+            };
+
+            fs.writeFileSync(diskFilePath, JSON.stringify(diskRecord, null, 2) + '\n', 'utf8');
+
+            const catalogPath = path.join(process.cwd(), 'catalog.json');
+            let catalog = { version: 1, updatedAt, disks: [] };
+            if (fs.existsSync(catalogPath)) {
+              try {
+                const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+                if (Array.isArray(parsed)) {
+                  catalog = { version: 1, updatedAt, disks: parsed };
+                } else if (parsed && Array.isArray(parsed.disks)) {
+                  catalog = parsed;
+                }
+              } catch {
+                // rebuild catalog cleanly
+              }
+            }
+
+            const { cartridgeSnapshot: _snap, schema: _s, ...catalogMeta } = diskRecord;
+            const entry = {
+              ...catalogMeta,
+              diskUrl: 'disks/' + diskFilename,
+              installs: 0,
+            };
+
+            const existingIdx = catalog.disks.findIndex((d) => d.id === safeId);
+            if (existingIdx >= 0) {
+              entry.installs = catalog.disks[existingIdx].installs || 0;
+              catalog.disks[existingIdx] = entry;
+            } else {
+              catalog.disks.unshift(entry);
+            }
+            catalog.updatedAt = updatedAt;
+
+            fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + '\n', 'utf8');
+            core.setOutput('published_id', safeId);
+            core.setOutput('disk_file', 'disks/' + diskFilename);
+
+      - name: Commit & Push Updated Catalog
+        if: steps.publish-disk.outputs.published_id != ''
+        run: |
+          git config user.name "pulsar16-store-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add catalog.json disks/
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(store): publish ${{ steps.publish-disk.outputs.published_id }} [skip ci]"
+            git push
+          fi
+
+      - name: Confirm & Close Issue
+        if: steps.publish-disk.outputs.published_id != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const id = '${{ steps.publish-disk.outputs.published_id }}';
+            const diskFile = '${{ steps.publish-disk.outputs.disk_file }}';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: 'Disk **' + id + '** was automatically published at `' + diskFile + '` and added to `catalog.json`! It is now live in the PULSAR 16 Store.'
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              state: 'closed',
+              labels: ['published']
+            });
