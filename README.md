@@ -1,14 +1,14 @@
 # PULSAR 16 Store
 
-Dieses Repository ist der kostenlose Community-Disk-Store für **PULSAR 16**.
+Community disk catalog for **PULSAR 16** — zero-cost, powered by GitHub + GitHub Actions.
 
-## So funktioniert es
+## How It Works
 
-1. Alle veröffentlichten Disketten liegen als JSON-Dateien im Ordner `disks/*.pulsar.json`.
-2. `catalog.json` enthält den Index, den PULSAR 16 automatisch über GitHub Raw / jsDelivr lädt.
-3. Wenn jemand in PULSAR 16 auf **Submit a Disk -> Submit via GitHub Issue** klickt, öffnet sich hier ein vorausgefülltes Issue.
-4. Die GitHub Action (`.github/workflows/publish-disk.yml`) prüft das JSON automatisch, speichert `disks/<id>.pulsar.json`, aktualisiert `catalog.json` und schließt das Issue.
+1. Published disks live as JSON files inside `disks/*.pulsar.json`.
+2. `catalog.json` holds the storefront index loaded automatically by PULSAR 16 via GitHub Raw / jsDelivr.
+3. Clicking **Submit a Disk -> Submit via GitHub Issue** inside PULSAR 16 opens a pre-filled issue in this repository.
+4. The GitHub Action (`.github/workflows/publish-disk.yml`) validates the JSON, commits `disks/<id>.pulsar.json`, updates `catalog.json`, and closes the issue automatically.
 
-## Einmaliges Setup in GitHub
+## One-Time GitHub Setup
 
-- Stelle sicher, dass unter **Settings -> Actions -> General -> Workflow permissions** die Option **Read and write permissions** aktiviert ist.
+- In **Settings -> Actions -> General -> Workflow permissions**, select **Read and write permissions** and click **Save**.
