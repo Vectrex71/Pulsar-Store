@@ -5,7 +5,7 @@ Community disk catalog for **PULSAR** — zero-cost, powered by GitHub + GitHub 
 ## How It Works
 
 1. Published disks live as JSON files inside `disks/*.pulsar.json`.
-2. `catalog.json` holds the storefront index loaded automatically by PULSAR 16 via GitHub Raw / jsDelivr.
+2. `catalog.json` holds the storefront index loaded automatically by PULSAR via GitHub Raw / jsDelivr.
 3. Clicking **Submit a Disk -> Submit via GitHub Issue** inside PULSAR opens a pre-filled issue in this repository.
 4. The GitHub Action (`.github/workflows/publish-disk.yml`) validates the JSON, commits `disks/<id>.pulsar.json`, updates `catalog.json`, and closes the issue automatically.
 
