@@ -1,9 +1,11 @@
 {
-  "schema": "pulsar16-store-disk-v1",
+  "schema": "pulsar-store-disk-v1",
+  "itemKind": "cartridge",
   "id": "pixel-runner",
   "title": "Pixel Runner",
   "shortcutLabel": "Pixel Runner",
   "authorName": "PULSAR Crew",
+  "ownerLogin": "Vectrex71",
   "description": "Armored cyber-bot action demo! Arrows/WASD move, Space jump, F/X/J plasma cannon, E/C lightning beam. Features patrolling bots, firing turrets, moving hover lift, checkpoints, camera-lock boss arena & live HUD.",
   "category": "game",
   "iconKey": "arcade",
@@ -11,6 +13,11 @@
     "60 FPS",
     "EHB-64"
   ],
+  "genres": [
+    "action",
+    "platformer"
+  ],
+  "arcade": true,
   "version": "0.2.0",
   "updatedAt": "2026-12-27",
   "cartridgeColor": "cobalt"
